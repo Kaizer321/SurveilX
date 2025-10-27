@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SurveilX Dashboard</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: #0b0f19; color: #e6e8ee; }
+    header { padding: 16px 24px; background: #111628; border-bottom: 1px solid #1f2942; }
+    header h1 { margin: 0; font-size: 20px; }
+    .container { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; padding: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
+    .card { background: #0f1526; border: 1px solid #1f2942; border-radius: 10px; overflow: hidden; transition: all 0.2s ease; }
+    .card h3 { margin: 0; padding: 10px 12px; border-bottom: 1px solid #1f2942; font-size: 14px; color: #9fb0ff; background: #0d1323; }
+    .frame { width: 100%; aspect-ratio: 16/9; background: #0b0f19; display: grid; place-items: center; }
+    .frame img { width: 100%; height: 100%; object-fit: contain; background: black; cursor: zoom-in; }
+    .card.focused { grid-column: span 2; box-shadow: 0 0 0 1px #3a4da1 inset, 0 10px 30px rgba(0,0,0,0.4); }
+    .card.dimmed { opacity: 0.6; filter: saturate(0.8); }
+    .toolbar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; }
+    .select { background: #0f1526; color: #e6e8ee; border: 1px solid #1f2942; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+    .btn { background: #19203a; color: #e6e8ee; border: 1px solid #2a355d; border-radius: 8px; padding: 8px 10px; font-size: 13px; cursor: pointer; }
+    .thumbbar { display: none; gap: 8px; padding: 8px 10px; overflow-x: auto; border-top: 1px solid #1f2942; background: #0d1323; }
+    .thumb { display: flex; align-items: center; gap: 6px; padding: 6px; border: 1px solid #1f2942; border-radius: 8px; background: #0f1526; cursor: pointer; white-space: nowrap; }
+    .thumb img { width: 64px; height: 36px; object-fit: cover; background: black; border-radius: 4px; }
+    .controls { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid #1f2942; }
+    .stats { padding: 6px 10px; font-size: 12px; color: #7a86a5; }
+    .hidden { display: none !important; }
+    .logs { background: #0f1526; border: 1px solid #1f2942; border-radius: 10px; height: 80vh; display: flex; flex-direction: column; }
+    .logs h3 { margin: 0; padding: 10px 12px; border-bottom: 1px solid #1f2942; font-size: 14px; color: #ffda9f; background: #0d1323; }
+    .log-controls { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #1f2942; }
+    .log-controls .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .log-controls input, .log-controls select { background: #0f1526; color: #e6e8ee; border: 1px solid #1f2942; border-radius: 6px; padding: 6px 8px; font-size: 12px; }
+    .log-controls .chip { padding: 2px 6px; border-radius: 6px; border: 1px solid #1f2942; }
+    .log-body { padding: 10px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; white-space: pre-wrap; }
+    .log-line { margin: 0 0 4px; }
+    .lvl-info { color: #a9c1ff; }
+    .lvl-warn { color: #ffd47a; }
+    .lvl-error { color: #ff8b8b; }
+    .lvl-debug { color: #9fe6a0; }
+    .status { display: flex; gap: 10px; padding: 6px 10px; font-size: 12px; color: #9fb0ff; }
+    .pill { background: #17203b; border: 1px solid #2a355d; padding: 4px 8px; border-radius: 999px; }
+    .latest-wrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; padding: 8px; }
+    .latest-item { background: #0f1526; border: 1px solid #1f2942; border-radius: 8px; overflow: hidden; }
+    .latest-item img { width: 100%; height: 80px; object-fit: cover; display: block; }
+    .latest-item .cap { padding: 6px; font-size: 11px; color: #7a86a5; }
+    .latest-item:hover { outline: 1px solid #3a4da1; cursor: pointer; }
+    .similar-wrap { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; padding: 8px; }
+    .similar-item { background: #0f1526; border: 1px solid #1f2942; border-radius: 8px; overflow: hidden; }
+    .similar-item img { width: 100%; height: 90px; object-fit: cover; display: block; }
+    .similar-item .cap { padding: 6px; font-size: 11px; color: #7a86a5; }
+    .uploader { display:flex; gap:8px; align-items:center; padding:8px 10px; flex-wrap: wrap; }
+    .uploader input[type=file] { display:none; }
+    .uploader .file-name { font-size:12px; color:#7a86a5; }
+    .uploader .mini { font-size:12px; color:#9fb0ff; }
+    .muted { color: #7a86a5; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>SurveilX Dashboard</h1>
+  </header>
+  <div class="container">
+    <div>
+      <div class="status">
+        <span id="cam-count" class="muted">Loading cameras…</span>
+        <span id="embed-count" class="pill">Embeddings: …</span>
+      </div>
+      <div class="toolbar">
+        <button id="view-toggle" class="btn" title="Toggle grid/single view">Grid view</button>
+        <label for="camera-select" class="muted">Focus camera:</label>
+        <select id="camera-select" class="select"></select>
+      </div>
+      <div class="uploader">
+        <label id="upload-label" class="btn" for="upload-file">Upload image</label>
+        <input id="upload-file" type="file" accept="image/*" />
+        <span id="upload-name" class="file-name">Choose an image to search similar frames</span>
+        <button id="upload-search" class="btn">Search</button>
+        <span class="mini">Min match %:</span>
+        <input id="min-match" type="number" min="0" max="100" value="70" class="input" style="width:72px;" />
+      </div>
+      <div id="thumbbar" class="thumbbar"></div>
+      <div id="cams" class="grid"></div>
+      
+      <div class="card" id="similar-card" style="margin-top:12px; display:none;">
+        <h3>Similar Results</h3>
+        <div id="similar-wrap" class="similar-wrap"></div>
+      </div>
+    </div>
+    <div class="logs">
+      <h3>Live Logs</h3>
+      <div class="log-controls">
+        <div class="row">
+          <label class="muted">Levels:</label>
+          <label class="chip"><input type="checkbox" id="lvl-info" checked> INFO</label>
+          <label class="chip"><input type="checkbox" id="lvl-warn" checked> WARN</label>
+          <label class="chip"><input type="checkbox" id="lvl-error" checked> ERROR</label>
+          <label class="chip"><input type="checkbox" id="lvl-debug"> DEBUG</label>
+        </div>
+        <div class="row">
+          <label class="muted" for="cam-filter">Cameras:</label>
+          <select id="cam-filter" multiple size="3" style="min-width:160px;"></select>
+          <label class="muted" for="log-search">Search:</label>
+          <input id="log-search" type="text" placeholder="text, camera:cam1 level:error" style="flex:1;" />
+        </div>
+        <div class="row">
+          <label class="muted" for="tail-size">Tail:</label>
+          <select id="tail-size">
+            <option>200</option>
+            <option selected>500</option>
+            <option>1000</option>
+            <option>2000</option>
+          </select>
+          <label class="chip"><input type="checkbox" id="auto-scroll" checked> Autoscroll</label>
+          <button class="btn" id="pause-log">Pause</button>
+          <button class="btn" id="clear-log">Clear</button>
+          <button class="btn" id="export-log">Export</button>
+        </div>
+      </div>
+      <div id="log-body" class="log-body"></div>
+    </div>
+  </div>
+
+  <script>
+    let CAMS = [];
+    let LAST_EMBED_COUNT = 0;
+    let VIEW_MODE = localStorage.getItem('viewMode') || 'grid'; // 'grid' | 'single'
+    async function loadCameras() {
+      try {
+        const res = await fetch('/cameras');
+        const data = await res.json();
+        const camsDiv = document.getElementById('cams');
+        camsDiv.innerHTML = '';
+        const cams = applySavedOrder(data.cameras || []);
+        CAMS = cams;
+        document.getElementById('cam-count').textContent = `${cams.length} camera(s)`;
+        populateDropdown(cams);
+        cams.forEach(({ id, name }, index) => {
+          const card = document.createElement('div');
+          card.className = 'card';
+          card.dataset.camId = id;
+          card.draggable = true;
+          card.addEventListener('dragstart', (e) => onDragStart(e, id));
+          card.addEventListener('dragover', (e) => e.preventDefault());
+          card.addEventListener('drop', (e) => onDrop(e, id));
+
+          const title = document.createElement('h3');
+          title.textContent = name ? `${name} (${id})` : `Camera: ${id}`;
+
+          const frame = document.createElement('div');
+          frame.className = 'frame';
+          const img = document.createElement('img');
+          img.src = `/stream/${id}`;
+          img.alt = id;
+          img.title = 'Click to view fullscreen';
+          img.addEventListener('click', () => requestFullscreen(frame));
+          frame.appendChild(img);
+
+          card.appendChild(title);
+          card.appendChild(frame);
+          camsDiv.appendChild(card);
+        });
+        buildThumbbar(cams);
+        applyFocusFromDropdown();
+        applyViewMode();
+        bindKeyboardShortcuts();
+      } catch (e) {
+        console.error('Failed to load cameras', e);
+        document.getElementById('cam-count').textContent = 'Failed to load cameras';
+      }
+
+    // ---- Upload image search ----
+    const uploadInput = document.getElementById('upload-file');
+    const uploadName = document.getElementById('upload-name');
+    const uploadBtn = document.getElementById('upload-search');
+    const minMatchInput = document.getElementById('min-match');
+    uploadInput.addEventListener('change', () => {
+      if (uploadInput.files && uploadInput.files[0]) {
+        uploadName.textContent = uploadInput.files[0].name;
+      } else {
+        uploadName.textContent = 'Choose an image to search similar frames';
+      }
+    });
+    uploadBtn.addEventListener('click', async () => {
+      if (!(uploadInput.files && uploadInput.files[0])) return;
+      const fd = new FormData();
+      fd.append('file', uploadInput.files[0]);
+      try {
+        const res = await fetch('/api/embeddings/search_image?k=12', { method: 'POST', body: fd });
+        const data = await res.json();
+        const wrap = document.getElementById('similar-wrap');
+        wrap.innerHTML = '';
+        const metas = data.metadatas || [];
+        const ids = data.ids || [];
+        const dists = data.distances || [];
+        const minPct = Math.max(0, Math.min(100, parseFloat(minMatchInput.value) || 0));
+        let shown = 0;
+        for (let i = 0; i < metas.length; i++) {
+          const m = metas[i] || {};
+          const id = ids[i] || '';
+          const dist = Array.isArray(dists) ? dists[i] : undefined;
+          const sim = (typeof dist === 'number') ? (1 - dist) : undefined; // cosine similarity
+          const pct = (typeof sim === 'number') ? Math.max(0, Math.min(1, sim)) * 100 : undefined;
+          if (typeof pct === 'number' && pct < minPct) continue;
+          const filePath = m.file_path || '';
+          const base = filePath.split('\\').pop().split('/').pop();
+          const imgSrc = base ? `/processed/${base}` : '';
+          const div = document.createElement('div');
+          div.className = 'similar-item';
+          if (imgSrc) {
+            const img = document.createElement('img');
+            img.src = imgSrc;
+            img.alt = id;
+            div.appendChild(img);
+          }
+          const cap = document.createElement('div');
+          cap.className = 'cap';
+          const ts = m.timestamp_iso || '';
+          const cam = m.camera_id || '';
+          const distTxt = (typeof dist === 'number') ? ` • ${pct !== undefined ? pct.toFixed(1) + '% match' : 'd=' + dist.toFixed(4)}` : '';
+          cap.textContent = cam && ts ? `${cam} • ${ts}${distTxt}` : (id || base || '') + distTxt;
+          div.appendChild(cap);
+          wrap.appendChild(div);
+          shown++;
+        }
+        if (!shown) {
+          const msg = document.createElement('div');
+          msg.className = 'cap';
+          msg.textContent = `No matches above ${minPct}%`;
+          wrap.appendChild(msg);
+        }
+        document.getElementById('similar-card').style.display = (shown > 0) ? '' : '';
+        document.getElementById('similar-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } catch (e) {
+        document.getElementById('similar-card').style.display = 'none';
+      }
+    });
+
+    async function showSimilar(baseId) {
+      try {
+        const res = await fetch(`/api/embeddings/similar?base_id=${encodeURIComponent(baseId)}&k=8`);
+        const data = await res.json();
+        const wrap = document.getElementById('similar-wrap');
+        wrap.innerHTML = '';
+        const metas = data.metadatas || [];
+        const ids = data.ids || [];
+        const dists = data.distances || [];
+        const minPct = Math.max(0, Math.min(100, parseFloat(minMatchInput.value) || 0));
+        let shown = 0;
+        for (let i = 0; i < metas.length; i++) {
+          const m = metas[i] || {};
+          const id = ids[i] || '';
+          const dist = Array.isArray(dists) ? dists[i] : undefined;
+          const sim = (typeof dist === 'number') ? (1 - dist) : undefined; // cosine similarity
+          const pct = (typeof sim === 'number') ? Math.max(0, Math.min(1, sim)) * 100 : undefined;
+          if (typeof pct === 'number' && pct < minPct) continue;
+          const filePath = m.file_path || '';
+          const base = filePath.split('\\').pop().split('/').pop();
+          const imgSrc = base ? `/processed/${base}` : '';
+          const div = document.createElement('div');
+          div.className = 'similar-item';
+          if (imgSrc) {
+            const img = document.createElement('img');
+            img.src = imgSrc;
+            img.alt = id;
+            div.appendChild(img);
+          }
+          const cap = document.createElement('div');
+          cap.className = 'cap';
+          const ts = m.timestamp_iso || '';
+          const cam = m.camera_id || '';
+          const distTxt = (typeof dist === 'number') ? ` • ${pct !== undefined ? pct.toFixed(1) + '% match' : 'd=' + dist.toFixed(4)}` : '';
+          cap.textContent = cam && ts ? `${cam} • ${ts}${distTxt}` : (id || base || '') + distTxt;
+          div.appendChild(cap);
+          wrap.appendChild(div);
+          shown++;
+        }
+        if (!shown) {
+          const msg = document.createElement('div');
+          msg.className = 'cap';
+          msg.textContent = `No matches above ${minPct}%`;
+          wrap.appendChild(msg);
+        }
+        document.getElementById('similar-card').style.display = (shown > 0) ? '' : '';
+        // scroll into view
+        document.getElementById('similar-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } catch (e) {
+        // hide on error
+        document.getElementById('similar-card').style.display = 'none';
+      }
+    }
+    }
+
+    function requestFullscreen(el) {
+      const elem = el;
+      if (elem.requestFullscreen) {
+        elem.requestFullscreen();
+      } else if (elem.webkitRequestFullscreen) { /* Safari */
+        elem.webkitRequestFullscreen();
+      } else if (elem.msRequestFullscreen) { /* IE11 */
+        elem.msRequestFullscreen();
+      }
+    }
+
+    function onDragStart(ev, id) {
+      ev.dataTransfer.setData('text/plain', id);
+    }
+
+    function onDrop(ev, targetId) {
+      ev.preventDefault();
+      const srcId = ev.dataTransfer.getData('text/plain');
+      if (!srcId || srcId === targetId) return;
+      const order = CAMS.map(c => c.id);
+      const from = order.indexOf(srcId);
+      const to = order.indexOf(targetId);
+      if (from === -1 || to === -1) return;
+      order.splice(to, 0, order.splice(from, 1)[0]);
+      localStorage.setItem('cameraOrder', JSON.stringify(order));
+      loadCameras();
+    }
+
+    function applySavedOrder(cams) {
+      const order = JSON.parse(localStorage.getItem('cameraOrder') || '[]');
+      if (!order.length) return cams;
+      const map = Object.fromEntries(cams.map(c => [c.id, c]));
+      const ordered = order.filter(id => map[id]).map(id => map[id]);
+      const remaining = cams.filter(c => !order.includes(c.id));
+      return [...ordered, ...remaining];
+    }
+
+    function populateDropdown(cams) {
+      const sel = document.getElementById('camera-select');
+      const current = sel.value;
+      sel.innerHTML = '';
+      const optAll = document.createElement('option');
+      optAll.value = '';
+      optAll.textContent = 'Show all';
+      sel.appendChild(optAll);
+      cams.forEach(({ id, name }) => {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = name || id;
+        sel.appendChild(opt);
+      });
+      const values = Array.from(sel.options).map(o => o.value);
+      if (values.includes(current)) sel.value = current;
+      sel.onchange = applyFocusFromDropdown;
+    }
+
+    function applyFocusFromDropdown() {
+      const selVal = document.getElementById('camera-select').value;
+      const cards = Array.from(document.querySelectorAll('#cams .card'));
+      const singleMode = VIEW_MODE === 'single';
+      const thumbbar = document.getElementById('thumbbar');
+      if (!selVal || !singleMode) {
+        cards.forEach(c => { c.classList.remove('focused'); c.classList.remove('dimmed'); c.classList.remove('hidden'); });
+        thumbbar.classList.add('hidden');
+        return;
+      }
+      cards.forEach(c => {
+        const isTarget = c.dataset.camId === selVal;
+        c.classList.toggle('focused', isTarget);
+        c.classList.toggle('dimmed', !isTarget);
+        c.classList.toggle('hidden', !isTarget);
+      });
+      thumbbar.classList.remove('hidden');
+      const target = cards.find(c => c.dataset.camId === selVal);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function buildThumbbar(cams) {
+      const bar = document.getElementById('thumbbar');
+      bar.innerHTML = '';
+      cams.forEach(({ id, name }) => {
+        const t = document.createElement('div');
+        t.className = 'thumb';
+        const img = document.createElement('img');
+        img.src = `/stream/${id}`;
+        img.alt = id;
+        const label = document.createElement('span');
+        label.textContent = name || id;
+        t.appendChild(img);
+        t.appendChild(label);
+        t.addEventListener('click', () => {
+          const sel = document.getElementById('camera-select');
+          sel.value = id;
+          applyFocusFromDropdown();
+        });
+        bar.appendChild(t);
+      });
+    }
+
+    function applyViewMode() {
+      const btn = document.getElementById('view-toggle');
+      btn.textContent = VIEW_MODE === 'single' ? 'Single view' : 'Grid view';
+      applyFocusFromDropdown();
+    }
+
+    function bindKeyboardShortcuts() {
+      if (bindKeyboardShortcuts.bound) return;
+      bindKeyboardShortcuts.bound = true;
+      document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        const num = parseInt(e.key, 10);
+        if (!isNaN(num) && num >= 1 && num <= 9) {
+          const idx = num - 1;
+          const cams = CAMS;
+          if (cams[idx]) {
+            const sel = document.getElementById('camera-select');
+            sel.value = cams[idx].id;
+            VIEW_MODE = 'single';
+            localStorage.setItem('viewMode', VIEW_MODE);
+            applyViewMode();
+          }
+        }
+      });
+      const btn = document.getElementById('view-toggle');
+      btn.onclick = () => {
+        VIEW_MODE = VIEW_MODE === 'single' ? 'grid' : 'single';
+        localStorage.setItem('viewMode', VIEW_MODE);
+        // If switching to single and nothing selected, choose first
+        if (VIEW_MODE === 'single') {
+          const sel = document.getElementById('camera-select');
+          if (!sel.value && CAMS[0]) sel.value = CAMS[0].id;
+        }
+        applyViewMode();
+      };
+    }
+
+    async function pollEmbeddings() {
+      try {
+        const res = await fetch('/api/embeddings/stats');
+        const data = await res.json();
+        const count = data.count || 0;
+        document.getElementById('embed-count').textContent = `Embeddings: ${count}`;
+      } catch (e) {
+        // ignore transient errors
+      }
+    }
+
+    const LOGS = []; // {raw, ts, level, cameras:[], text}
+    let LOGS_PAUSED = false;
+    function startLogs() {
+      const es = new EventSource('/logs');
+      es.onmessage = (ev) => {
+        if (LOGS_PAUSED) return;
+        const entry = parseLog(ev.data);
+        LOGS.push(entry);
+        const max = parseInt(document.getElementById('tail-size').value, 10) || 500;
+        while (LOGS.length > max) LOGS.shift();
+        renderLogs();
+      };
+      es.onerror = () => {
+        const entry = { raw: '[disconnected] attempting to reconnect…', ts: Date.now(), level: 'INFO', cameras: [], text: '[disconnected] attempting to reconnect…' };
+        LOGS.push(entry);
+        renderLogs();
+      };
+      // Controls
+      document.getElementById('lvl-info').onchange = renderLogs;
+      document.getElementById('lvl-warn').onchange = renderLogs;
+      document.getElementById('lvl-error').onchange = renderLogs;
+      document.getElementById('lvl-debug').onchange = renderLogs;
+      document.getElementById('log-search').oninput = debounce(renderLogs, 200);
+      document.getElementById('tail-size').onchange = renderLogs;
+      document.getElementById('auto-scroll').onchange = renderLogs;
+      document.getElementById('pause-log').onclick = () => { LOGS_PAUSED = !LOGS_PAUSED; document.getElementById('pause-log').textContent = LOGS_PAUSED ? 'Resume' : 'Pause'; };
+      document.getElementById('clear-log').onclick = () => { LOGS.length = 0; renderLogs(); };
+      document.getElementById('export-log').onclick = exportLogs;
+      // populate camera filter once we know cameras
+      setTimeout(populateCameraFilter, 500);
+    }
+
+    function populateCameraFilter() {
+      const sel = document.getElementById('cam-filter');
+      sel.innerHTML = '';
+      CAMS.forEach(({id, name}) => {
+        const opt = document.createElement('option');
+        opt.value = id;
+        opt.textContent = name || id;
+        sel.appendChild(opt);
+      });
+      sel.onchange = renderLogs;
+    }
+
+    function parseLog(raw) {
+      const ts = Date.now();
+      // Expect format: [LEVEL] 2025-... logger: message
+      let level = 'INFO';
+      const m = raw.match(/^\[(\w+)\]/);
+      if (m) level = m[1].toUpperCase();
+      const text = raw.replace(/^\[[^\]]+\]\s*/,'');
+      // guess cameras by id presence
+      const cams = CAMS.map(c => c.id).filter(id => raw.includes(id));
+      return { raw, ts, level, cameras: cams, text: raw };
+    }
+
+    function renderLogs() {
+      const body = document.getElementById('log-body');
+      body.innerHTML = '';
+      const allowed = new Set([
+        document.getElementById('lvl-info').checked ? 'INFO' : null,
+        document.getElementById('lvl-warn').checked ? 'WARN' : null,
+        document.getElementById('lvl-error').checked ? 'ERROR' : null,
+        document.getElementById('lvl-debug').checked ? 'DEBUG' : null,
+      ].filter(Boolean));
+      const camSel = Array.from(document.getElementById('cam-filter').selectedOptions).map(o => o.value);
+      const q = (document.getElementById('log-search').value || '').toLowerCase();
+      const auto = document.getElementById('auto-scroll').checked;
+      const lines = LOGS.filter(e => allowed.has(e.level || 'INFO'))
+        .filter(e => camSel.length === 0 || e.cameras.some(c => camSel.includes(c)))
+        .filter(e => !q || e.raw.toLowerCase().includes(q));
+      for (const e of lines) {
+        const div = document.createElement('div');
+        div.className = 'log-line ' + cssLevel(e.level);
+        div.textContent = e.raw;
+        body.appendChild(div);
+      }
+      if (auto) body.scrollTop = body.scrollHeight;
+    }
+
+    function cssLevel(level) {
+      switch ((level||'').toUpperCase()) {
+        case 'WARN': return 'lvl-warn';
+        case 'ERROR': return 'lvl-error';
+        case 'DEBUG': return 'lvl-debug';
+        default: return 'lvl-info';
+      }
+    }
+
+    function exportLogs() {
+      const text = LOGS.map(e => e.raw).join('\n');
+      const blob = new Blob([text], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `logs_${new Date().toISOString().replace(/[:.]/g,'-')}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function debounce(fn, ms) {
+      let t; return (...args) => { clearTimeout(t); t = setTimeout(() => fn.apply(null,args), ms); };
+    }
+
+    loadCameras();
+    startLogs();
+    // Periodically refresh camera list in case settings changed without restart
+    setInterval(loadCameras, 15000);
+    // Poll embeddings every 5s
+    pollEmbeddings();
+    setInterval(pollEmbeddings, 5000);
+  </script>
+</body>
+</html>
